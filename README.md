@@ -22,6 +22,7 @@ Au premier lancement, Windows peut afficher « Windows a protégé votre ordinat
 | Réparation | SFC, DISM, réseau, imprimante, Windows Update |
 | Sécurité | Antivirus, pare-feu, comptes |
 | Windows | Raccourcis vers les outils de Windows et le BIOS |
+| À distance | Assistance rapide, Bureau à distance, RustDesk, DWService, AnyDesk, TeamViewer |
 | Tests matériel | Écran, clavier, haut-parleurs, webcam, RAM |
 | Outils portables | Lance les logiciels rangés dans le dossier `Outils` |
 | Notes | Carnet d'intervention |
@@ -34,6 +35,12 @@ Les boutons marqués « admin » demandent les droits administrateur.
 Les logiciels ne sont pas fournis : chaque bouton « à télécharger » ouvre la page officielle.
 Une fois le logiciel décompressé dans le dossier `Outils`, le bouton passe à « prêt » et marche hors ligne.
 Vérifier la licence de chaque logiciel avant de l'utiliser à l'école.
+
+## Prise en main à distance
+
+- Toujours avec l'accord de la personne dont on contrôle le PC.
+- Ne jamais donner l'accès à un inconnu qui appelle ou à une fenêtre qui affiche un numéro : c'est une arnaque connue.
+- AnyDesk et TeamViewer sont gratuits pour un usage privé seulement. À l'école, préférer l'Assistance rapide, le Bureau à distance, RustDesk ou DWService.
 
 ## Modifier le programme
 

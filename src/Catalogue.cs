@@ -42,15 +42,19 @@ namespace SamToolbox
     class OutilPortable
     {
         public string Groupe, Nom, Description, Motif, Site;
+        public string[] Installe = new string[0]; // emplacements dans Program Files si le logiciel est déjà installé
         public OutilPortable(string groupe, string nom, string description, string motif, string site)
         {
             Groupe = groupe; Nom = nom; Description = description; Motif = motif; Site = site;
         }
+        public OutilPortable OuInstalle(params string[] chemins) { Installe = chemins; return this; }
     }
 
     static class Catalogue
     {
         const Genre C = Genre.Cmd, P = Genre.PowerShell, O = Genre.Ouvrir;
+
+        public const string ADistance = "À distance";
 
         // Règle pour les commandes PowerShell : apostrophes simples uniquement, jamais de guillemets doubles.
         public static readonly Onglet[] Onglets =
@@ -183,6 +187,16 @@ namespace SamToolbox
                     .Confirmer("Le PC va redémarrer dans 5 secondes. Enregistrer son travail avant.")
             ),
 
+            new Onglet(ADistance, "Prendre la main sur un PC pour le dépanner. Toujours avec l'accord de la personne, et jamais pour un inconnu qui appelle.",
+                new Commande("Inclus dans Windows", "Assistance rapide", "Aider quelqu'un avec un code (Internet)", O, "ms-quick-assist:"),
+                new Commande("Inclus dans Windows", "Bureau à distance", "Se connecter à un PC du réseau", O, "mstsc.exe"),
+                new Commande("Inclus dans Windows", "Autoriser le Bureau à distance", "Réglage du PC à dépanner (Windows Pro)", O, "ms-settings:remotedesktop"),
+                new Commande("Vérifier ce PC", "Ce PC est-il joignable ?", "Nom, adresse IP, Bureau à distance actif", P,
+                    "$e = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion').EditionID; 'Nom du PC : ' + $env:COMPUTERNAME; 'Édition de Windows : ' + $e; if ($e -like 'Core*') { 'Windows Famille : ce PC peut se connecter à un autre, mais ne peut pas être contrôlé par le Bureau à distance.' } elseif ((Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server').fDenyTSConnections -eq 0) { 'Bureau à distance : ACTIVÉ' } else { 'Bureau à distance : désactivé' }; Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Format-Table InterfaceAlias, IPAddress -AutoSize"),
+                new Commande("Vérifier ce PC", "Logiciels de contrôle présents", "Repère un accès laissé par un arnaqueur", P,
+                    "$m = 'AnyDesk|TeamViewer|RustDesk|DWAgent|DWService|UltraViewer|Supremo|ScreenConnect|ConnectWise|LogMeIn|GoToAssist|Splashtop|AeroAdmin|Ammyy|VNC|Radmin|Remote Utilities|Atera|HopToDesk|Chrome Remote Desktop|chromoting'; $r = @(Get-Process | Where-Object { $_.ProcessName -match $m } | Select-Object @{ n = 'Type'; e = { 'En cours' } }, @{ n = 'Nom'; e = { $_.ProcessName } }); $r += @(Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $m -or $_.DisplayName -match $m } | Select-Object @{ n = 'Type'; e = { 'Service' } }, @{ n = 'Nom'; e = { $_.DisplayName } }); $r += @(Get-ItemProperty 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match $m } | Select-Object @{ n = 'Type'; e = { 'Installé' } }, @{ n = 'Nom'; e = { $_.DisplayName } }); if ($r.Count) { $r | Sort-Object Type, Nom -Unique | Format-Table -AutoSize; 'Si la personne n a pas demandé ce logiciel : couper Internet, le désinstaller, changer les mots de passe.' } else { 'Aucun logiciel connu de prise en main trouvé.' }")
+            ),
+
             new Onglet("Tests matériel", "Vérifie à l'œil et à l'oreille que l'écran, le clavier et le son fonctionnent.",
                 new Commande("Tests", "Écran", "Couleurs unies pour voir les pixels morts", Genre.Interne, "ecran"),
                 new Commande("Tests", "Clavier", "Affiche chaque touche pressée", Genre.Interne, "clavier"),
@@ -210,6 +224,11 @@ namespace SamToolbox
             new OutilPortable("Virus", "Process Explorer", "Gestionnaire des tâches avancé", @"^procexp(64a?)?\.exe$", "https://learn.microsoft.com/sysinternals/downloads/process-explorer"),
             new OutilPortable("Récupération", "PhotoRec", "Récupère les fichiers supprimés", @"^qphotorec_win\.exe$", "https://www.cgsecurity.org/wiki/TestDisk_Download"),
             new OutilPortable("Récupération", "TestDisk", "Répare les partitions perdues", @"^testdisk_win\.exe$", "https://www.cgsecurity.org/wiki/TestDisk_Download"),
+            new OutilPortable(ADistance, "RustDesk", "Libre et gratuit, même à l'école", @"^rustdesk.*\.exe$", "https://github.com/rustdesk/rustdesk/releases/latest").OuInstalle(@"RustDesk\rustdesk.exe"),
+            new OutilPortable(ADistance, "DWService", "Agent libre, contrôle par navigateur", @"^dwagent.*\.exe$", "https://www.dwservice.net/en/download.html"),
+            new OutilPortable(ADistance, "AnyDesk", "Gratuit en usage privé seulement", @"^AnyDesk.*\.exe$", "https://anydesk.com/en/downloads/windows").OuInstalle(@"AnyDesk\AnyDesk.exe"),
+            new OutilPortable(ADistance, "TeamViewer", "Complet, gratuit en usage privé", @"^TeamViewer(?!QS).*\.exe$", "https://www.teamviewer.com/en/download/windows/").OuInstalle(@"TeamViewer\TeamViewer.exe"),
+            new OutilPortable(ADistance, "QuickSupport", "TeamViewer, côté PC à dépanner", @"^TeamViewerQS.*\.exe$", "https://www.teamviewer.com/en/download/windows/"),
             new OutilPortable("Clés USB", "Rufus", "Crée une clé USB de démarrage", @"^rufus.*\.exe$", "https://rufus.ie/fr/"),
             new OutilPortable("Clés USB", "Memtest86+", "Clé USB qui teste la RAM à fond", @"^mt86plus.*\.exe$", "https://www.memtest.org/")
         };
