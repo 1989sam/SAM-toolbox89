@@ -1,0 +1,10 @@
+# Clés de signature : ne JAMAIS les publier
+*.pfx
+*.p12
+*.key
+*.pem
+*.snk
+# Notes et outils propres à chaque clé USB
+SAM-notes.txt
+Outils/*
+!Outils/LISEZ-MOI.txt

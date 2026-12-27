@@ -1,0 +1,42 @@
+# SAM-toolbox89
+
+![Logo](logo/logo.png)
+
+Boîte à outils de maintenance Windows, gratuite et sans installation, faite pour les cours de maintenance.
+Fonctionne sous Windows 10 et 11, même sans Internet.
+
+## Utilisation
+
+1. Télécharger `SAM-toolbox89.exe` et le placer dans un dossier ou sur une clé USB.
+2. Double-cliquer dessus.
+
+Au premier lancement, Windows peut afficher « Windows a protégé votre ordinateur ». Le programme est signé avec un certificat personnel que Windows ne connaît pas. Cliquer sur « Informations complémentaires », puis « Exécuter quand même », seulement si le fichier vient bien de ce dépôt.
+
+## Les onglets
+
+| Onglet | À quoi ça sert |
+|---|---|
+| Accueil | Performances, connexion Internet, matériel, BIOS, disques, rapport à enregistrer |
+| Scripts | Commandes réseau et système prêtes à cliquer |
+| Disques | Santé, usure, espace libre, CHKDSK |
+| Réparation | SFC, DISM, réseau, imprimante, Windows Update |
+| Sécurité | Antivirus, pare-feu, comptes |
+| Windows | Raccourcis vers les outils de Windows et le BIOS |
+| Tests matériel | Écran, clavier, haut-parleurs, webcam, RAM |
+| Outils portables | Lance les logiciels rangés dans le dossier `Outils` |
+| Notes | Carnet d'intervention |
+
+La commande exacte s'affiche avant chaque résultat, pour apprendre en même temps.
+Les boutons marqués « admin » demandent les droits administrateur.
+
+## Outils portables
+
+Les logiciels ne sont pas fournis : chaque bouton « à télécharger » ouvre la page officielle.
+Une fois le logiciel décompressé dans le dossier `Outils`, le bouton passe à « prêt » et marche hors ligne.
+Vérifier la licence de chaque logiciel avant de l'utiliser à l'école.
+
+## Modifier le programme
+
+- Ajouter un bouton : copier une ligne dans `src/Catalogue.cs`.
+- Fabriquer le .exe : double-cliquer sur `compiler.bat` (rien à installer).
+- Signer : faire glisser la clé `.pfx` sur `signer.bat`. La clé ne doit jamais être mise dans ce dépôt.

@@ -1,0 +1,217 @@
+﻿// SAM-toolbox89 - liste de toutes les commandes et de tous les outils.
+// C'est LE fichier à modifier pour ajouter un bouton : copier une ligne, changer les textes et la commande.
+using System.Collections.Generic;
+
+namespace SamToolbox
+{
+    enum Genre
+    {
+        Cmd,        // commande classique, résultat affiché dans la fenêtre
+        PowerShell, // commande PowerShell, résultat affiché dans la fenêtre
+        Console,    // commande ouverte dans une vraie fenêtre noire (quand il faut répondre à une question)
+        Ouvrir,     // ouvre un programme, une page de réglages ou un outil de Windows
+        Interne     // fonction intégrée au programme (tests matériel)
+    }
+
+    class Commande
+    {
+        public string Groupe, Titre, Description, Texte, Confirmation;
+        public Genre Genre;
+        public bool Admin;
+        public bool Unicode; // SFC écrit son résultat en UTF-16
+
+        public Commande(string groupe, string titre, string description, Genre genre, string texte)
+        {
+            Groupe = groupe; Titre = titre; Description = description; Genre = genre; Texte = texte;
+        }
+        public Commande EnAdmin() { Admin = true; return this; }
+        public Commande Confirmer(string question) { Confirmation = question; return this; }
+        public Commande EnUnicode() { Unicode = true; return this; }
+    }
+
+    class Onglet
+    {
+        public string Nom, Description;
+        public Commande[] Commandes;
+        public Onglet(string nom, string description, params Commande[] commandes)
+        {
+            Nom = nom; Description = description; Commandes = commandes;
+        }
+    }
+
+    class OutilPortable
+    {
+        public string Groupe, Nom, Description, Motif, Site;
+        public OutilPortable(string groupe, string nom, string description, string motif, string site)
+        {
+            Groupe = groupe; Nom = nom; Description = description; Motif = motif; Site = site;
+        }
+    }
+
+    static class Catalogue
+    {
+        const Genre C = Genre.Cmd, P = Genre.PowerShell, O = Genre.Ouvrir;
+
+        // Règle pour les commandes PowerShell : apostrophes simples uniquement, jamais de guillemets doubles.
+        public static readonly Onglet[] Onglets =
+        {
+            new Onglet("Scripts", "Commandes prêtes à cliquer pour diagnostiquer le réseau et le système. Les réparations sont dans l'onglet Réparation.",
+                new Commande("Réseau", "Configuration IP complète", "Cartes, IP, passerelle, DNS, MAC", C, "ipconfig /all"),
+                new Commande("Réseau", "Mon adresse IP", "L'adresse du PC sur le réseau local", P,
+                    "Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Format-Table InterfaceAlias, IPAddress, PrefixLength -AutoSize"),
+                new Commande("Réseau", "Mon adresse IP publique", "L'adresse vue depuis Internet (api.ipify.org)", P,
+                    "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; Invoke-RestMethod -Uri 'https://api.ipify.org' -TimeoutSec 8"),
+                new Commande("Réseau", "Ping de la passerelle", "Vérifie le lien entre le PC et la box", P,
+                    "$g = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1).NextHop; if ($g) { 'Passerelle : ' + $g; ping.exe -n 4 $g } else { 'Aucune passerelle : le PC n est relié à aucun réseau.' }"),
+                new Commande("Réseau", "Ping Internet", "Vérifie que le PC sort sur Internet", C, "ping -n 4 1.1.1.1"),
+                new Commande("Réseau", "Test DNS", "Traduit un nom de site en adresse IP", C, "nslookup www.google.be"),
+                new Commande("Réseau", "Chemin vers Internet", "Liste les routeurs traversés (1 à 2 min)", C, "tracert -d -h 15 1.1.1.1"),
+                new Commande("Réseau", "Cartes réseau", "État, vitesse et adresse MAC", P,
+                    "Get-NetAdapter | Format-Table Name, InterfaceDescription, Status, LinkSpeed, MacAddress -AutoSize"),
+                new Commande("Réseau", "Connexion Wi-Fi", "Signal, canal, débit du Wi-Fi actuel", C, "netsh wlan show interfaces"),
+                new Commande("Réseau", "Appareils voisins", "Table ARP : appareils vus sur le réseau", C, "arp -a"),
+                new Commande("Réseau", "Ports et connexions", "Connexions ouvertes, avec le PID", C, "netstat -ano"),
+                new Commande("Réseau", "Table de routage", "Par où passent les paquets", C, "route print"),
+                new Commande("Réseau", "Vider le cache DNS", "Utile quand un site ne s'ouvre plus", C, "ipconfig /flushdns"),
+                new Commande("Réseau", "Renouveler l'adresse IP", "Redemande une adresse au serveur DHCP", C, "ipconfig /release & ipconfig /renew")
+                    .Confirmer("La connexion réseau va être coupée quelques secondes."),
+
+                new Commande("Système", "Fiche système", "Résumé complet de Windows et du PC", C, "systeminfo"),
+                new Commande("Système", "Erreurs récentes", "15 dernières erreurs du journal système", P,
+                    "Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2 } -MaxEvents 15 -ErrorAction SilentlyContinue | Select-Object TimeCreated, Id, ProviderName, @{ n = 'Message'; e = { ($_.Message -split '\\r?\\n')[0] } } | Format-List"),
+                new Commande("Système", "Pilotes en erreur", "Périphériques qui ne marchent pas", P,
+                    "$p = Get-CimInstance Win32_PnPEntity | Where-Object { $_.ConfigManagerErrorCode -ne 0 }; if ($p) { $p | Format-Table Name, ConfigManagerErrorCode, DeviceID -AutoSize } else { 'Aucun périphérique en erreur.' }"),
+                new Commande("Système", "Programmes au démarrage", "Ce qui se lance avec Windows", P,
+                    "Get-CimInstance Win32_StartupCommand | Format-Table Name, User, Command -AutoSize"),
+                new Commande("Système", "Processus gourmands", "Les 15 qui prennent le plus de mémoire", P,
+                    "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 15 | Format-Table ProcessName, Id, @{ n = 'Mémoire (Mo)'; e = { [math]::Round($_.WorkingSet64 / 1MB) } } -AutoSize"),
+                new Commande("Système", "Logiciels installés", "Nom, version et éditeur", P,
+                    "Get-ItemProperty 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName } | Sort-Object DisplayName -Unique | Format-Table DisplayName, DisplayVersion, Publisher -AutoSize"),
+                new Commande("Système", "Mises à jour installées", "Correctifs Windows présents", P,
+                    "Get-HotFix | Sort-Object InstalledOn -Descending | Format-Table HotFixID, Description, InstalledOn -AutoSize"),
+                new Commande("Système", "Activation de Windows", "Licence activée ou non", C, "cscript //nologo %SystemRoot%\\System32\\slmgr.vbs /xpr"),
+                new Commande("Système", "État de la batterie", "Usure de la batterie (portables)", P,
+                    "$f = Join-Path $env:TEMP 'SAM-batterie.html'; if (Get-CimInstance Win32_Battery) { powercfg.exe /batteryreport /output $f; Start-Process $f } else { 'Pas de batterie sur ce PC.' }")
+            ),
+
+            new Onglet("Disques", "Santé des disques durs et SSD, espace libre et vérification du système de fichiers.",
+                new Commande("Santé", "Santé des disques", "Verdict de Windows : Healthy = sain", P,
+                    "Get-PhysicalDisk | Format-Table FriendlyName, MediaType, BusType, @{ n = 'Taille (Go)'; e = { [math]::Round($_.Size / 1GB) } }, HealthStatus, OperationalStatus -AutoSize"),
+                new Commande("Santé", "Usure et température", "Heures, usure SSD, erreurs de lecture", P,
+                    "Get-PhysicalDisk | ForEach-Object { $c = $_ | Get-StorageReliabilityCounter; [pscustomobject]@{ 'Disque' = $_.FriendlyName; 'Santé' = $_.HealthStatus; 'Température (°C)' = $c.Temperature; 'Usure (%)' = $c.Wear; 'Heures allumé' = $c.PowerOnHours; 'Erreurs de lecture' = $c.ReadErrorsTotal; 'Erreurs d écriture' = $c.WriteErrorsTotal } } | Format-List; 'Une valeur vide : le disque ne donne pas cette information.'").EnAdmin(),
+                new Commande("Santé", "Alerte de panne SMART", "True = panne annoncée, sauvegarder vite", P,
+                    "$s = Get-CimInstance -Namespace 'root\\wmi' -ClassName MSStorageDriver_FailurePredictStatus -ErrorAction SilentlyContinue; if ($s) { $s | Format-Table InstanceName, PredictFailure -AutoSize } else { 'Ce type de disque ne répond pas à ce test (fréquent en NVMe). Utiliser Santé des disques.' }").EnAdmin(),
+
+                new Commande("Espace", "Espace libre", "Place restante sur chaque lecteur", P,
+                    "Get-Volume | Where-Object { $_.DriveLetter } | Sort-Object DriveLetter | Format-Table DriveLetter, FileSystemLabel, FileSystem, HealthStatus, @{ n = 'Libre (Go)'; e = { [math]::Round($_.SizeRemaining / 1GB, 1) } }, @{ n = 'Total (Go)'; e = { [math]::Round($_.Size / 1GB, 1) } } -AutoSize"),
+                new Commande("Espace", "Partitions", "Découpage de chaque disque", P,
+                    "Get-Partition | Format-Table DiskNumber, PartitionNumber, DriveLetter, Type, @{ n = 'Taille (Go)'; e = { [math]::Round($_.Size / 1GB, 1) } } -AutoSize"),
+                new Commande("Espace", "Nettoyage de disque", "L'outil de nettoyage de Windows", O, "cleanmgr.exe"),
+
+                new Commande("Vérification du disque système", "CHKDSK lecture seule", "Cherche les erreurs, ne modifie rien", C, "chkdsk %SystemDrive%").EnAdmin(),
+                new Commande("Vérification du disque système", "CHKDSK en ligne", "Analyse sans redémarrer (NTFS)", C, "chkdsk %SystemDrive% /scan").EnAdmin(),
+                new Commande("Vérification du disque système", "CHKDSK avec réparation", "Répare au prochain redémarrage", Genre.Console, "chkdsk %SystemDrive% /f").EnAdmin()
+                    .Confirmer("Windows va proposer de vérifier le disque au prochain redémarrage : répondre O (oui) dans la fenêtre noire.\n\nSi le disque montre des signes de panne, sauvegarder les données AVANT."),
+                new Commande("Vérification du disque système", "Optimiser le disque", "TRIM pour SSD, défragmentation pour HDD", C, "defrag %SystemDrive% /O /U").EnAdmin()
+            ),
+
+            new Onglet("Réparation", "Corrige les pannes courantes de Windows. Créer d'abord un point de restauration.",
+                new Commande("Avant de commencer", "Point de restauration", "Permet de revenir en arrière", P,
+                    "Checkpoint-Computer -Description 'SAM-toolbox89' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; 'Demande envoyée. Derniers points de restauration :'; Get-ComputerRestorePoint | Select-Object -Last 3 | Format-Table SequenceNumber, Description, CreationTime -AutoSize; 'Windows limite à un point par 24 heures : si le nouveau n apparaît pas, le précédent est encore récent.'").EnAdmin(),
+                new Commande("Avant de commencer", "Restaurer le système", "Revient à un point précédent", O, "rstrui.exe"),
+
+                new Commande("Fichiers de Windows", "SFC", "Répare les fichiers système abîmés", C, "sfc /scannow").EnAdmin().EnUnicode(),
+                new Commande("Fichiers de Windows", "DISM : contrôle rapide", "Dit si Windows est endommagé", C, "DISM /Online /Cleanup-Image /CheckHealth").EnAdmin(),
+                new Commande("Fichiers de Windows", "DISM : réparation", "Répare Windows (Internet nécessaire, long)", C, "DISM /Online /Cleanup-Image /RestoreHealth").EnAdmin(),
+                new Commande("Fichiers de Windows", "Nettoyer WinSxS", "Supprime les anciennes mises à jour", C, "DISM /Online /Cleanup-Image /StartComponentCleanup").EnAdmin(),
+
+                new Commande("Pannes courantes", "Réinitialiser le réseau", "Remet Winsock et TCP/IP à zéro", C, "netsh winsock reset & netsh int ip reset & ipconfig /flushdns").EnAdmin()
+                    .Confirmer("Les réglages IP manuels (adresse fixe) seront effacés. Il faudra redémarrer le PC ensuite."),
+                new Commande("Pannes courantes", "Débloquer l'imprimante", "Vide la file d'impression bloquée", C, "net stop spooler & del /q /f \"%SystemRoot%\\System32\\spool\\PRINTERS\\*.*\" & net start spooler").EnAdmin()
+                    .Confirmer("Tous les documents en attente d'impression seront supprimés."),
+                new Commande("Pannes courantes", "Réparer Windows Update", "Repart d'un cache de mises à jour neuf", P,
+                    "Stop-Service wuauserv, bits -Force -ErrorAction Stop; try { Rename-Item (Join-Path $env:SystemRoot 'SoftwareDistribution') ('SoftwareDistribution.' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -ErrorAction Stop; 'Cache remplacé.' } finally { Start-Service bits, wuauserv }; 'Services relancés. Relancer la recherche de mises à jour.'").EnAdmin()
+                    .Confirmer("Le cache de Windows Update va être mis de côté et l'historique des mises à jour affiché sera vidé."),
+                new Commande("Pannes courantes", "Relancer l'Explorateur", "Bureau ou barre des tâches figés", P,
+                    "Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }; 'Explorateur relancé.'"),
+                new Commande("Pannes courantes", "Remettre l'heure", "Synchronise l'horloge par Internet", C, "net start w32time & w32tm /resync").EnAdmin(),
+                new Commande("Pannes courantes", "Vider les fichiers temporaires", "Ceux de plus de 24 h, de ta session", P,
+                    "$d = (Get-Date).AddDays(-1); $f = @(Get-ChildItem -LiteralPath $env:TEMP -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $d }); $n = 0; $t = 0; foreach ($x in $f) { try { $l = $x.Length; Remove-Item -LiteralPath $x.FullName -Force -ErrorAction Stop; $n++; $t += $l } catch { } }; [string]$n + ' fichiers supprimés, ' + [math]::Round($t / 1MB, 1) + ' Mo libérés. Les fichiers utilisés sont gardés.'")
+                    .Confirmer("Les fichiers temporaires de plus de 24 heures seront supprimés définitivement.")
+            ),
+
+            new Onglet("Sécurité", "Antivirus, pare-feu et comptes : vérifie que le PC est protégé et cherche les virus.",
+                new Commande("Antivirus", "Antivirus présents", "Quel antivirus est installé", P,
+                    "Get-CimInstance -Namespace 'root\\SecurityCenter2' -ClassName AntiVirusProduct | Format-Table displayName, pathToSignedProductExe -AutoSize"),
+                new Commande("Antivirus", "État de Defender", "Protection active, date des signatures", P,
+                    "Get-MpComputerStatus | Format-List AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureLastUpdated, QuickScanEndTime, FullScanEndTime"),
+                new Commande("Antivirus", "Mettre à jour Defender", "Télécharge les dernières signatures", P,
+                    "Update-MpSignature; Get-MpComputerStatus | Format-List AntivirusSignatureVersion, AntivirusSignatureLastUpdated").EnAdmin(),
+                new Commande("Antivirus", "Analyse rapide", "Cherche les virus aux endroits habituels", P,
+                    "'Analyse en cours, cela prend quelques minutes...'; Start-MpScan -ScanType QuickScan; 'Analyse terminée.'; $m = Get-MpThreatDetection | Sort-Object InitialDetectionTime -Descending | Select-Object -First 10; if ($m) { $m | Format-List InitialDetectionTime, Resources, ActionSuccess } else { 'Aucune menace dans l historique.' }").EnAdmin(),
+                new Commande("Antivirus", "Menaces trouvées", "Historique des détections de Defender", P,
+                    "$m = Get-MpThreatDetection; if ($m) { $m | Format-List InitialDetectionTime, Resources, ActionSuccess } else { 'Aucune menace dans l historique.' }").EnAdmin(),
+                new Commande("Antivirus", "Sécurité Windows", "Ouvre le centre de sécurité", O, "windowsdefender:"),
+
+                new Commande("Système", "État du pare-feu", "Actif ou non selon le réseau", C, "netsh advfirewall show allprofiles state"),
+                new Commande("Système", "Fichier hosts", "Repère les sites détournés", C, "type %SystemRoot%\\System32\\drivers\\etc\\hosts"),
+                new Commande("Système", "Comptes du PC", "Comptes locaux, actifs ou non", P, "Get-LocalUser | Format-Table Name, Enabled, LastLogon, Description -AutoSize"),
+                new Commande("Système", "Administrateurs", "Qui a tous les droits sur le PC", P, "Get-LocalGroupMember -SID 'S-1-5-32-544' | Format-Table Name, ObjectClass, PrincipalSource -AutoSize"),
+                new Commande("Système", "Chiffrement BitLocker", "Disques chiffrés ou non", C, "manage-bde -status").EnAdmin()
+            ),
+
+            new Onglet("Windows", "Raccourcis vers les outils déjà présents dans Windows, sans les chercher dans les menus.",
+                new Commande("Outils", "Gestionnaire des tâches", "Programmes et performances", O, "taskmgr.exe"),
+                new Commande("Outils", "Gestionnaire de périphériques", "Pilotes et matériel", O, "devmgmt.msc"),
+                new Commande("Outils", "Gestion des disques", "Créer, formater, lettrer", O, "diskmgmt.msc"),
+                new Commande("Outils", "Observateur d'événements", "Tous les journaux d'erreurs", O, "eventvwr.msc"),
+                new Commande("Outils", "Services", "Démarrer ou arrêter un service", O, "services.msc"),
+                new Commande("Outils", "Informations système", "Le détail complet du matériel", O, "msinfo32.exe"),
+                new Commande("Outils", "Moniteur de ressources", "Qui utilise disque, réseau, CPU", O, "resmon.exe"),
+                new Commande("Outils", "Historique de fiabilité", "Plantages, jour par jour", O, "perfmon.exe /rel"),
+                new Commande("Outils", "Configuration du système", "Mode sans échec, démarrage", O, "msconfig.exe"),
+                new Commande("Outils", "Diagnostic DirectX", "Carte graphique et son", O, "dxdiag.exe"),
+                new Commande("Outils", "Éditeur du Registre", "Pour utilisateurs avertis", O, "regedit.exe"),
+                new Commande("Outils", "Invite de commandes", "Terminal CMD", O, "cmd.exe"),
+                new Commande("Outils", "PowerShell", "Terminal PowerShell", O, "powershell.exe"),
+                new Commande("Réglages", "Windows Update", "Chercher les mises à jour", O, "ms-settings:windowsupdate"),
+                new Commande("Réglages", "Désinstaller un programme", "La liste classique de Windows", O, "appwiz.cpl"),
+                new Commande("Réglages", "Connexions réseau", "Cartes réseau et IP fixe", O, "ncpa.cpl"),
+                new Commande("Redémarrage", "Redémarrer vers le BIOS", "Entre directement dans l'UEFI", C, "shutdown /r /fw /t 5").EnAdmin()
+                    .Confirmer("Le PC va redémarrer dans 5 secondes et ouvrir le BIOS. Enregistrer son travail avant.\n\nFonctionne seulement sur les PC en UEFI."),
+                new Commande("Redémarrage", "Options de démarrage avancées", "Dépannage, sans échec, clé USB", C, "shutdown /r /o /t 5")
+                    .Confirmer("Le PC va redémarrer dans 5 secondes. Enregistrer son travail avant.")
+            ),
+
+            new Onglet("Tests matériel", "Vérifie à l'œil et à l'oreille que l'écran, le clavier et le son fonctionnent.",
+                new Commande("Tests", "Écran", "Couleurs unies pour voir les pixels morts", Genre.Interne, "ecran"),
+                new Commande("Tests", "Clavier", "Affiche chaque touche pressée", Genre.Interne, "clavier"),
+                new Commande("Tests", "Haut-parleur gauche", "Joue un son à gauche", Genre.Interne, "gauche"),
+                new Commande("Tests", "Haut-parleur droit", "Joue un son à droite", Genre.Interne, "droite"),
+                new Commande("Tests", "Webcam", "Ouvre l'application Caméra", O, "microsoft.windows.camera:"),
+                new Commande("Tests", "Micro et son", "Réglages du son de Windows", O, "ms-settings:sound"),
+                new Commande("Tests", "Mémoire RAM", "Test au redémarrage (Windows)", O, "mdsched.exe")
+            )
+        };
+
+        // Outils à déposer dans le dossier "Outils". Le motif reconnaît le nom du fichier .exe.
+        public static readonly OutilPortable[] Portables =
+        {
+            new OutilPortable("Matériel", "CrystalDiskInfo", "Santé SMART détaillée des disques", @"^DiskInfo(64|32|A64)?S?\.exe$", "https://crystalmark.info/en/software/crystaldiskinfo/"),
+            new OutilPortable("Matériel", "CPU-Z", "Processeur, carte mère, mémoire", @"^cpuz.*\.exe$", "https://www.cpuid.com/softwares/cpu-z.html"),
+            new OutilPortable("Matériel", "LibreHardwareMonitor", "Températures et ventilateurs", @"^LibreHardwareMonitor.*\.exe$", "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases"),
+            new OutilPortable("Matériel", "Snappy Driver (SDIO)", "Trouve et installe les pilotes", @"^SDIO.*\.exe$", "https://www.glenn.delahoy.com/snappy-driver-installer-origin/"),
+            new OutilPortable("Nettoyage", "BleachBit", "Nettoie les fichiers inutiles", @"^bleachbit\.exe$", "https://www.bleachbit.org/download/windows"),
+            new OutilPortable("Nettoyage", "Bulk Crap Uninstaller", "Désinstalle proprement, en série", @"^BCUninstaller\.exe$", "https://www.bcuninstaller.com/"),
+            new OutilPortable("Nettoyage", "WinDirStat", "Montre ce qui remplit le disque", @"^WinDirStat.*\.exe$", "https://windirstat.net/"),
+            new OutilPortable("Virus", "AdwCleaner", "Enlève publicités et barres d'outils", @"^adwcleaner.*\.exe$", "https://www.malwarebytes.com/adwcleaner"),
+            new OutilPortable("Virus", "Microsoft Safety Scanner", "Second avis (valable 10 jours)", @"^MSERT.*\.exe$", "https://learn.microsoft.com/defender-endpoint/safety-scanner-download"),
+            new OutilPortable("Virus", "Autoruns", "Tout ce qui se lance au démarrage", @"^Autoruns(64a?)?\.exe$", "https://learn.microsoft.com/sysinternals/downloads/autoruns"),
+            new OutilPortable("Virus", "Process Explorer", "Gestionnaire des tâches avancé", @"^procexp(64a?)?\.exe$", "https://learn.microsoft.com/sysinternals/downloads/process-explorer"),
+            new OutilPortable("Récupération", "PhotoRec", "Récupère les fichiers supprimés", @"^qphotorec_win\.exe$", "https://www.cgsecurity.org/wiki/TestDisk_Download"),
+            new OutilPortable("Récupération", "TestDisk", "Répare les partitions perdues", @"^testdisk_win\.exe$", "https://www.cgsecurity.org/wiki/TestDisk_Download"),
+            new OutilPortable("Clés USB", "Rufus", "Crée une clé USB de démarrage", @"^rufus.*\.exe$", "https://rufus.ie/fr/"),
+            new OutilPortable("Clés USB", "Memtest86+", "Clé USB qui teste la RAM à fond", @"^mt86plus.*\.exe$", "https://www.memtest.org/")
+        };
+    }
+}

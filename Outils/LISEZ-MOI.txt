@@ -1,0 +1,4 @@
+﻿Déposer ici les logiciels portables, un dossier par logiciel.
+Ils apparaissent ensuite dans l'onglet "Outils portables" de SAM-toolbox89.
+
+Exemple : Outils\CrystalDiskInfo\DiskInfo64.exe
