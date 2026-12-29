@@ -16,7 +16,7 @@ Au premier lancement, Windows peut afficher « Windows a protégé votre ordinat
 
 | Onglet | À quoi ça sert |
 |---|---|
-| Accueil | Performances, connexion Internet, matériel, BIOS, disques, rapport à enregistrer |
+| Accueil | Utilisation et température du processeur et de la carte graphique, connexion Internet, matériel, BIOS, disques, rapport à enregistrer |
 | Scripts | Commandes réseau et système prêtes à cliquer |
 | Disques | Santé, usure, espace libre, CHKDSK |
 | Réparation | SFC, DISM, réseau, imprimante, Windows Update |
@@ -36,6 +36,11 @@ Les boutons marqués « admin » demandent les droits administrateur.
 Les logiciels ne sont pas fournis : chaque bouton « à télécharger » ouvre la page officielle.
 Une fois le logiciel décompressé dans le dossier `Outils`, le bouton passe à « prêt » et marche hors ligne.
 Vérifier la licence de chaque logiciel avant de l'utiliser à l'école.
+
+## Température du processeur
+
+Windows ne la donne pas de façon fiable. Elle est lue dans LibreHardwareMonitor (gratuit), à placer dans `Outils`.
+Le bouton de l'Accueil guide pas à pas. La température de la carte graphique, elle, s'affiche sans rien installer.
 
 ## Prise en main à distance
 

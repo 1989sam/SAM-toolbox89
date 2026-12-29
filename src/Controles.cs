@@ -127,19 +127,29 @@ namespace SamToolbox
         }
     }
 
-    // Jauge simple pour le processeur, la mémoire et le disque.
+    // Jauge pour le processeur, la carte graphique, la mémoire et le disque.
     class Jauge : Control
     {
         readonly string nom;
         int valeur = -1;
         string detail = "";
+        readonly bool avecTemperature;
+        double temperature = double.NaN;
 
-        public Jauge(string nom)
+        public Jauge(string nom, bool avecTemperature)
         {
-            this.nom = nom;
+            this.nom = nom; this.avecTemperature = avecTemperature;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Style.Surface;
             AccessibleRole = AccessibleRole.ProgressBar;
+        }
+
+        public void ReglerTemperature(double t)
+        {
+            if (t.Equals(temperature)) return;
+            temperature = t;
+            AccessibleDescription = double.IsNaN(t) ? "Température inconnue" : Math.Round(t) + " degrés";
+            Invalidate();
         }
 
         public void Regler(int v, string d)
@@ -158,11 +168,76 @@ namespace SamToolbox
             TextRenderer.DrawText(g, nom, Style.Petit, new Point(m, Style.E(10)), Style.TexteDoux, TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, valeur < 0 ? "--" : valeur + " %", Style.Grand, new Point(m, Style.E(28)), Style.Texte, TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, detail, Style.Petit, new Rectangle(m, Style.E(38), Width - 2 * m, Style.E(20)), Style.TexteDoux, TextFormatFlags.Right | TextFormatFlags.NoPadding);
+            if (avecTemperature)
+            {
+                bool connue = !double.IsNaN(temperature);
+                Color c = !connue ? Style.TexteDoux : temperature >= 90 ? Style.Rouge : temperature >= 75 ? Style.Orange : Style.Texte;
+                TextRenderer.DrawText(g, connue ? Math.Round(temperature) + " °C" : "-- °C", Style.Grand, new Rectangle(m, Style.E(28), Width - 2 * m, Style.E(32)), c, TextFormatFlags.Right | TextFormatFlags.NoPadding);
+            }
             var r = new Rectangle(m, Height - Style.E(16), Width - 2 * m, h);
             using (var b = new SolidBrush(Style.SurfaceClaire)) g.FillRectangle(b, r);
             if (valeur > 0)
                 using (var b = new SolidBrush(valeur >= 90 ? Style.Rouge : valeur >= 75 ? Style.Orange : Style.Vert))
                     g.FillRectangle(b, r.X, r.Y, r.Width * valeur / 100, h);
+        }
+    }
+
+    // Icône d'état de la connexion : un globe avec une coche verte, un point d'exclamation orange ou une croix rouge.
+    class TuileInternet : Control
+    {
+        EtatInternet etat;
+
+        public TuileInternet()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Style.Surface;
+            AccessibleName = "Internet";
+        }
+
+        public void Regler(EtatInternet e)
+        {
+            etat = e;
+            AccessibleDescription = e.Resume;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            bool ok = etat != null && etat.Internet && etat.Dns, partiel = etat != null && !ok && (etat.Internet || etat.Reseau);
+            Color c = etat == null ? Style.TexteDoux : ok ? Style.Vert : partiel ? Style.Orange : Style.Rouge;
+            float k = Style.Echelle, x = 14 * k, y = 18 * k, d = 44 * k;
+            using (var p = new Pen(c, 2 * k))
+            {
+                g.DrawEllipse(p, x, y, d, d);
+                g.DrawEllipse(p, x + d * 0.28f, y, d * 0.44f, d);
+                g.DrawLine(p, x, y + d / 2, x + d, y + d / 2);
+                float r = d / 2, dy = d * 0.26f, dx = (float)Math.Sqrt(r * r - dy * dy);
+                g.DrawLine(p, x + r - dx, y + r - dy, x + r + dx, y + r - dy);
+                g.DrawLine(p, x + r - dx, y + r + dy, x + r + dx, y + r + dy);
+            }
+            if (etat != null)
+            {
+                float b = 22 * k, bx = x + d - b * 0.7f, by = y + d - b * 0.75f;
+                using (var f = new SolidBrush(BackColor)) g.FillEllipse(f, bx - 2 * k, by - 2 * k, b + 4 * k, b + 4 * k);
+                using (var f = new SolidBrush(c)) g.FillEllipse(f, bx, by, b, b);
+                using (var p = new Pen(Style.Fond, 2.6f * k))
+                {
+                    p.StartCap = p.EndCap = LineCap.Round;
+                    if (ok) g.DrawLines(p, new[] { new PointF(bx + b * .27f, by + b * .52f), new PointF(bx + b * .44f, by + b * .69f), new PointF(bx + b * .74f, by + b * .33f) });
+                    else if (partiel) { g.DrawLine(p, bx + b * .5f, by + b * .24f, bx + b * .5f, by + b * .55f); g.DrawLine(p, bx + b * .5f, by + b * .75f, bx + b * .5f, by + b * .76f); }
+                    else { g.DrawLine(p, bx + b * .32f, by + b * .32f, bx + b * .68f, by + b * .68f); g.DrawLine(p, bx + b * .68f, by + b * .32f, bx + b * .32f, by + b * .68f); }
+                }
+            }
+            int tx = Style.E(76), l = Width - tx - Style.E(6);
+            const TextFormatFlags tf = TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
+            string titre = etat == null ? "Test..." : ok ? "En ligne" : etat.Internet ? "DNS en panne" : etat.Reseau ? "Pas d'Internet" : "Hors ligne";
+            string detail = etat == null ? "" : ok ? etat.Delai + " ms" : etat.Internet ? "Sites inaccessibles" : etat.Reseau ? "Réseau local seul" : "Câble ou Wi-Fi ?";
+            TextRenderer.DrawText(g, "Internet", Style.Petit, new Rectangle(tx, Style.E(10), l, Style.E(18)), Style.TexteDoux, tf);
+            TextRenderer.DrawText(g, titre, Style.Gras, new Rectangle(tx, Style.E(30), l, Style.E(22)), c, tf);
+            TextRenderer.DrawText(g, detail, Style.Petit, new Rectangle(tx, Style.E(53), l, Style.E(18)), Style.TexteDoux, tf);
         }
     }
 

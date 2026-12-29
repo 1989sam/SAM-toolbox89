@@ -23,8 +23,12 @@ namespace SamToolbox
         readonly RichTextBox sortie = new RichTextBox();
         readonly Label etat = Style.Etiquette("Prêt", Style.Petit, Style.TexteDoux);
         readonly TextBox notes = new TextBox();
-        readonly Label internet = Style.Etiquette("Test de la connexion...", Style.Gras, Style.TexteDoux);
-        readonly Jauge jCpu = new Jauge("Processeur"), jRam = new Jauge("Mémoire"), jDisque = new Jauge("Disque système");
+        readonly TuileInternet internet = new TuileInternet();
+        readonly AutoResetEvent reseauChange = new AutoResetEvent(false);
+        Button bTemperature;
+        volatile bool accueilVisible;
+        Mesures dernieresMesures = new Mesures();
+        readonly Jauge jCpu = new Jauge("Processeur", true), jGpu = new Jauge("Carte graphique", true), jRam = new Jauge("Mémoire", false), jDisque = new Jauge("Disque système", false);
         readonly PanneauFluide infos = new PanneauFluide(), portables = new PanneauFluide();
         readonly Executeur executeur = new Executeur();
         readonly System.Windows.Forms.Timer horloge = new System.Windows.Forms.Timer();
@@ -48,7 +52,7 @@ namespace SamToolbox
             BackColor = Style.Fond; ForeColor = Style.Texte; Font = Style.Normal;
             Rectangle zone = Screen.PrimaryScreen.WorkingArea;
             ClientSize = new Size(Math.Min(Style.E(1180), zone.Width - 40), Math.Min(Style.E(780), zone.Height - 60));
-            MinimumSize = new Size(Math.Min(Style.E(760), zone.Width), Math.Min(Style.E(520), zone.Height));
+            MinimumSize = new Size(Math.Min(Style.E(960), zone.Width), Math.Min(Style.E(520), zone.Height));
             StartPosition = FormStartPosition.CenterScreen;
 
             ConstruireSortie();
@@ -79,7 +83,7 @@ namespace SamToolbox
 
             horloge.Interval = 100;
             horloge.Tick += delegate { Tic(); };
-            Shown += delegate { Ecrire("Le résultat des commandes s'affiche ici.\n", Style.TexteDoux); Afficher(pages.ContainsKey(ongletDepart) ? ongletDepart : "Accueil"); horloge.Start(); RafraichirInfos(); };
+            Shown += delegate { Ecrire("Le résultat des commandes s'affiche ici.\n", Style.TexteDoux); Afficher(pages.ContainsKey(ongletDepart) ? ongletDepart : "Accueil"); horloge.Start(); RafraichirInfos(); DemarrerSurveillance(); };
             FormClosing += Fermeture;
         }
 
@@ -131,6 +135,7 @@ namespace SamToolbox
             description.Text = descriptions[nom];
             zoneSortie.Visible = avecSortie.Contains(nom);
             ongletActif = nom;
+            accueilVisible = nom == "Accueil";
             ResumeLayout(true);
         }
 
@@ -171,12 +176,12 @@ namespace SamToolbox
             infos.Resize += delegate { AjusterInfos(); };
 
             var haut = new TableLayoutPanel();
-            haut.Dock = DockStyle.Top; haut.Height = Style.E(84); haut.ColumnCount = 3; haut.RowCount = 1;
+            haut.Dock = DockStyle.Top; haut.Height = Style.E(84); haut.ColumnCount = 5; haut.RowCount = 1;
             haut.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             int k = 0;
-            foreach (Jauge j in new[] { jCpu, jRam, jDisque })
+            foreach (Control j in new Control[] { jCpu, jGpu, jRam, jDisque, internet })
             {
-                haut.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
+                haut.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
                 j.Dock = DockStyle.Fill; j.Margin = new Padding(0, 0, Style.E(10), 0);
                 haut.Controls.Add(j, k++, 0);
             }
@@ -185,13 +190,14 @@ namespace SamToolbox
             bas.Dock = DockStyle.Top; bas.Height = Style.E(52); bas.ColumnCount = 2; bas.RowCount = 1;
             bas.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); bas.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             bas.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            internet.Anchor = AnchorStyles.Left; internet.Margin = Padding.Empty;
+            bTemperature = Style.Bouton("Afficher la température du processeur", delegate { AideTemperature(); });
+            bTemperature.Anchor = AnchorStyles.Left; bTemperature.Margin = Padding.Empty; bTemperature.Visible = false;
             var f = new FlowLayoutPanel();
             f.AutoSize = true; f.WrapContents = false; f.Anchor = AnchorStyles.Right; f.Margin = Padding.Empty;
             f.Controls.Add(Style.Bouton("Rafraîchir", delegate { RafraichirInfos(); }));
-            f.Controls.Add(Style.Bouton("Copier", delegate { Copier(InfosPC.Rapport(dernieresInfos, dernierInternet)); }));
-            f.Controls.Add(Style.Bouton("Enregistrer le rapport", delegate { Enregistrer(InfosPC.Rapport(dernieresInfos, dernierInternet), "SAM-rapport-" + Environment.MachineName); }));
-            bas.Controls.Add(internet, 0, 0); bas.Controls.Add(f, 1, 0);
+            f.Controls.Add(Style.Bouton("Copier", delegate { Copier(InfosPC.Rapport(dernieresInfos, dernierInternet, dernieresMesures)); }));
+            f.Controls.Add(Style.Bouton("Enregistrer le rapport", delegate { Enregistrer(InfosPC.Rapport(dernieresInfos, dernierInternet, dernieresMesures), "SAM-rapport-" + Environment.MachineName); }));
+            bas.Controls.Add(bTemperature, 0, 0); bas.Controls.Add(f, 1, 0);
 
             page.Controls.Add(infos); page.Controls.Add(bas); page.Controls.Add(haut);
             return page;
@@ -381,24 +387,80 @@ namespace SamToolbox
         {
             if (lecture) return;
             lecture = true;
-            internet.Text = "Test de la connexion..."; internet.ForeColor = Style.TexteDoux;
+            reseauChange.Set();
             var t = new Thread(delegate()
             {
                 List<Section> l;
                 try { l = InfosPC.Lire(); }
                 catch (Exception ex) { l = new List<Section>(); var s = new Section("Erreur"); s.Ajouter("Détail", ex.Message); l.Add(s); }
-                Sur(delegate { dernieresInfos = l; MontrerInfos(); });
-                EtatInternet e = InfosPC.TesterInternet();
-                Sur(delegate
-                {
-                    dernierInternet = e; lecture = false;
-                    internet.Text = "Internet : " + e.Resume;
-                    internet.ForeColor = e.Internet && e.Dns ? Style.Vert : e.Internet || e.Reseau ? Style.Orange : Style.Rouge;
-                });
+                Sur(delegate { dernieresInfos = l; MontrerInfos(); lecture = false; });
             });
             t.IsBackground = true;
             t.SetApartmentState(ApartmentState.MTA);
             t.Start();
+        }
+
+        // Deux tâches de fond, actives seulement quand l'Accueil est affiché : capteurs et connexion Internet.
+        void DemarrerSurveillance()
+        {
+            System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += delegate { reseauChange.Set(); };
+            Fond(delegate
+            {
+                while (true)
+                {
+                    if (accueilVisible)
+                    {
+                        Mesures m;
+                        try { m = InfosPC.Mesurer(); } catch (Exception) { m = new Mesures(); }
+                        Sur(delegate { MontrerMesures(m); });
+                    }
+                    Thread.Sleep(2500);
+                }
+            });
+            Fond(delegate
+            {
+                while (true)
+                {
+                    if (accueilVisible)
+                    {
+                        EtatInternet e = InfosPC.TesterInternet();
+                        Sur(delegate { dernierInternet = e; internet.Regler(e); bulle.SetToolTip(internet, "Internet : " + e.Resume); });
+                    }
+                    reseauChange.WaitOne(10000); // tout de suite si un câble ou le Wi-Fi change
+                }
+            });
+        }
+
+        static void Fond(ThreadStart action)
+        {
+            var t = new Thread(action);
+            t.IsBackground = true;
+            t.SetApartmentState(ApartmentState.MTA);
+            t.Start();
+        }
+
+        void MontrerMesures(Mesures m)
+        {
+            dernieresMesures = m;
+            jGpu.Regler(m.ChargeGpu, "");
+            jGpu.ReglerTemperature(m.TempGpu);
+            if (m.NomGpu != "" && bulle.GetToolTip(jGpu) != m.NomGpu) bulle.SetToolTip(jGpu, m.NomGpu);
+            jCpu.ReglerTemperature(m.TempCpu);
+            bTemperature.Visible = double.IsNaN(m.TempCpu);
+        }
+
+        void AideTemperature()
+        {
+            const string reglage = "Dans LibreHardwareMonitor :\n1. Accepter l'installation du pilote PawnIO s'il la propose.\n2. Menu Options, Remote Web Server, cocher Run.\n\nLe réglage est retenu. Laisser LibreHardwareMonitor ouvert : la température s'affiche ici.";
+            if (dernieresMesures.LhmOuvert) { MessageBox.Show(this, reglage, "Température du processeur", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            OutilPortable o = Array.Find(Catalogue.Portables, delegate(OutilPortable x) { return x.Nom == "LibreHardwareMonitor"; });
+            var exes = new List<string>();
+            if (Directory.Exists(DossierOutils)) Chercher(DossierOutils, 3, exes);
+            string chemin = exes.Find(delegate(string x) { return Regex.IsMatch(Path.GetFileName(x), o.Motif, RegexOptions.IgnoreCase); });
+            string texte = "Windows ne donne pas la température du processeur de façon fiable. Elle est lue par LibreHardwareMonitor, gratuit.\n\n" +
+                (chemin != null ? "Il va s'ouvrir. " + reglage : "Sa page officielle va s'ouvrir. Télécharger le zip, le décompresser dans le dossier Outils, puis recliquer sur ce bouton.");
+            if (MessageBox.Show(this, texte, "Température du processeur", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+            if (chemin != null) LancerOutil(chemin); else Ouvrir(o.Site);
         }
 
         void Sur(MethodInvoker action)

@@ -218,11 +218,13 @@ namespace SamToolbox
             return e;
         }
 
-        public static string Rapport(List<Section> sections, EtatInternet internet)
+        public static string Rapport(List<Section> sections, EtatInternet internet, Mesures m)
         {
             var t = new StringBuilder();
             t.AppendLine("SAM-toolbox89 - rapport du " + DateTime.Now.ToString("dd/MM/yyyy à HH:mm"));
             if (internet != null) t.AppendLine("Internet : " + internet.Resume);
+            if (!double.IsNaN(m.TempCpu)) t.AppendLine("Température du processeur : " + Math.Round(m.TempCpu) + " °C");
+            if (!double.IsNaN(m.TempGpu)) t.AppendLine("Température de la carte graphique : " + Math.Round(m.TempGpu) + " °C");
             foreach (Section s in sections)
             {
                 t.AppendLine().AppendLine("=== " + s.Titre + " ===");
