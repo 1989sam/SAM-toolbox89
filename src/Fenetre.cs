@@ -30,8 +30,9 @@ namespace SamToolbox
         readonly System.Windows.Forms.Timer horloge = new System.Windows.Forms.Timer();
         readonly ToolTip bulle = new ToolTip();
         Button bArreter;
-        PanneauFluide distance;  // onglet "À distance" : boutons fixes, puis logiciels à télécharger
-        int fixesDistance;
+        // Onglets avec des boutons fixes, suivis de logiciels à télécharger ; la valeur est le nombre de contrôles fixes.
+        readonly Dictionary<string, PanneauFluide> mixtes = new Dictionary<string, PanneauFluide>();
+        readonly Dictionary<string, int> fixes = new Dictionary<string, int>();
         List<Section> dernieresInfos = new List<Section>();
         EtatInternet dernierInternet;
         string ongletActif = "", commandeEnCours;
@@ -124,7 +125,7 @@ namespace SamToolbox
         {
             if (nom == ongletActif) return;
             SuspendLayout();
-            if (nom == "Outils portables" || nom == Catalogue.ADistance) RemplirPortables();
+            if (nom == "Outils portables" || mixtes.ContainsKey(nom)) RemplirPortables();
             foreach (var p in pages) p.Value.Visible = p.Key == nom;
             foreach (var b in boutons) b.Value.Actif = b.Key == nom;
             description.Text = descriptions[nom];
@@ -222,7 +223,7 @@ namespace SamToolbox
                 if (c.Genre != Genre.Interne) bulle.SetToolTip(carte, c.Texte.Length > 160 ? c.Texte.Substring(0, 160) + "..." : c.Texte);
                 p.Controls.Add(carte);
             }
-            if (o.Nom == Catalogue.ADistance) { distance = p; fixesDistance = p.Controls.Count; }
+            if (Array.Exists(Catalogue.Portables, delegate(OutilPortable x) { return x.Groupe == o.Nom; })) { mixtes[o.Nom] = p; fixes[o.Nom] = p.Controls.Count; }
             return p;
         }
 
@@ -307,10 +308,14 @@ namespace SamToolbox
         {
             var exes = new List<string>();
             if (Directory.Exists(DossierOutils)) Chercher(DossierOutils, 3, exes);
-            portables.SuspendLayout(); distance.SuspendLayout();
+            portables.SuspendLayout();
             while (portables.Controls.Count > 0) portables.Controls[0].Dispose();
-            while (distance.Controls.Count > fixesDistance) distance.Controls[fixesDistance].Dispose();
-            distance.Controls.Add(TitreGroupe("Autres logiciels"));
+            foreach (var m in mixtes)
+            {
+                m.Value.SuspendLayout();
+                while (m.Value.Controls.Count > fixes[m.Key]) m.Value.Controls[fixes[m.Key]].Dispose();
+                m.Value.Controls.Add(TitreGroupe("Autres logiciels"));
+            }
 
             var connus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string groupe = null;
@@ -319,14 +324,16 @@ namespace SamToolbox
                 List<string> l = exes.FindAll(delegate(string x) { return Regex.IsMatch(Path.GetFileName(x), o.Motif, RegexOptions.IgnoreCase); });
                 foreach (string x in l) connus.Add(x);
                 l.Sort(delegate(string a, string b) { return Preference(a).CompareTo(Preference(b)); });
-                bool aDistance = o.Groupe == Catalogue.ADistance;
-                if (!aDistance && o.Groupe != groupe) { groupe = o.Groupe; portables.Controls.Add(TitreGroupe(groupe)); }
+                PanneauFluide cible;
+                bool mixte = mixtes.TryGetValue(o.Groupe, out cible);
+                if (!mixte) cible = portables;
+                if (!mixte && o.Groupe != groupe) { groupe = o.Groupe; portables.Controls.Add(TitreGroupe(groupe)); }
                 string chemin = l.Count > 0 ? l[0] : Installe(o);
                 string site = o.Site;
                 var carte = new Carte(o.Nom, o.Description, chemin != null ? "prêt" : "à télécharger", chemin != null ? Style.Vert : Style.TexteDoux);
                 bulle.SetToolTip(carte, chemin ?? "Ouvre la page officielle : " + site);
                 carte.Click += delegate { if (chemin != null) LancerOutil(chemin); else Ouvrir(site); };
-                (aDistance ? distance : portables).Controls.Add(carte);
+                cible.Controls.Add(carte);
             }
             bool premier = true;
             foreach (string x in exes)
@@ -340,7 +347,8 @@ namespace SamToolbox
                 carte.Click += delegate { LancerOutil(chemin); };
                 portables.Controls.Add(carte);
             }
-            portables.ResumeLayout(true); distance.ResumeLayout(true);
+            portables.ResumeLayout(true);
+            foreach (var m in mixtes) m.Value.ResumeLayout(true);
         }
 
         static string Installe(OutilPortable o)

@@ -54,7 +54,7 @@ namespace SamToolbox
     {
         const Genre C = Genre.Cmd, P = Genre.PowerShell, O = Genre.Ouvrir;
 
-        public const string ADistance = "À distance";
+        public const string ADistance = "À distance", Pilotes = "Pilotes";
 
         // Règle pour les commandes PowerShell : apostrophes simples uniquement, jamais de guillemets doubles.
         public static readonly Onglet[] Onglets =
@@ -83,8 +83,6 @@ namespace SamToolbox
                 new Commande("Système", "Fiche système", "Résumé complet de Windows et du PC", C, "systeminfo"),
                 new Commande("Système", "Erreurs récentes", "15 dernières erreurs du journal système", P,
                     "Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1, 2 } -MaxEvents 15 -ErrorAction SilentlyContinue | Select-Object TimeCreated, Id, ProviderName, @{ n = 'Message'; e = { ($_.Message -split '\\r?\\n')[0] } } | Format-List"),
-                new Commande("Système", "Pilotes en erreur", "Périphériques qui ne marchent pas", P,
-                    "$p = Get-CimInstance Win32_PnPEntity | Where-Object { $_.ConfigManagerErrorCode -ne 0 }; if ($p) { $p | Format-Table Name, ConfigManagerErrorCode, DeviceID -AutoSize } else { 'Aucun périphérique en erreur.' }"),
                 new Commande("Système", "Programmes au démarrage", "Ce qui se lance avec Windows", P,
                     "Get-CimInstance Win32_StartupCommand | Format-Table Name, User, Command -AutoSize"),
                 new Commande("Système", "Processus gourmands", "Les 15 qui prennent le plus de mémoire", P,
@@ -142,6 +140,29 @@ namespace SamToolbox
                 new Commande("Pannes courantes", "Vider les fichiers temporaires", "Ceux de plus de 24 h, de ta session", P,
                     "$d = (Get-Date).AddDays(-1); $f = @(Get-ChildItem -LiteralPath $env:TEMP -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt $d }); $n = 0; $t = 0; foreach ($x in $f) { try { $l = $x.Length; Remove-Item -LiteralPath $x.FullName -Force -ErrorAction Stop; $n++; $t += $l } catch { } }; [string]$n + ' fichiers supprimés, ' + [math]::Round($t / 1MB, 1) + ' Mo libérés. Les fichiers utilisés sont gardés.'")
                     .Confirmer("Les fichiers temporaires de plus de 24 heures seront supprimés définitivement.")
+            ),
+
+            new Onglet(Pilotes, "Un pilote ancien n'est pas forcément mauvais : si tout fonctionne, on le laisse, sauf carte graphique ou faille de sécurité.",
+                new Commande("Ai-je les bons pilotes ?", "Pilotes manquants ou en erreur", "Ce qui ne marche pas, et pourquoi", P,
+                    "$c = @{ 1 = 'mal configuré'; 10 = 'ne démarre pas'; 12 = 'conflit de ressources'; 14 = 'redémarrage nécessaire'; 18 = 'pilote à réinstaller'; 19 = 'configuration abîmée dans le Registre'; 22 = 'désactivé volontairement'; 24 = 'absent ou mal branché'; 28 = 'PILOTE MANQUANT'; 31 = 'pilote non chargé'; 32 = 'service du pilote désactivé'; 37 = 'pilote en échec au démarrage'; 39 = 'pilote abîmé ou absent'; 43 = 'arrêté : panne matérielle ou pilote'; 45 = 'non branché'; 52 = 'pilote non signé' }; $p = @(Get-CimInstance Win32_PnPEntity | Where-Object { $_.ConfigManagerErrorCode -ne 0 }); if ($p.Count) { $p | Select-Object @{ n = 'Périphérique'; e = { if ($_.Name) { $_.Name } else { 'Inconnu' } } }, @{ n = 'Problème'; e = { $m = $c[[int]$_.ConfigManagerErrorCode]; if ($m) { $m } else { 'voir le Gestionnaire de périphériques' } } }, @{ n = 'Code'; e = { $_.ConfigManagerErrorCode } }, @{ n = 'Identifiant'; e = { $_.DeviceID } } | Format-List; 'Pour un périphérique inconnu : chercher les codes VEN et DEV de son identifiant sur Internet.' } else { 'Tout va bien : aucun pilote manquant, aucun périphérique en erreur.' }"),
+                new Commande("Ai-je les bons pilotes ?", "Pilotes génériques", "Pilote de base au lieu du vrai pilote", P,
+                    "$g = @(Get-CimInstance Win32_PnPSignedDriver | Where-Object { $_.DriverProviderName -eq 'Microsoft' -and (($_.DeviceClass -eq 'DISPLAY' -and $_.DeviceID -like 'PCI\\*') -or ($_.DeviceClass -eq 'NET' -and $_.DeviceID -match '^(PCI|USB)\\\\') -or ($_.DeviceClass -eq 'MEDIA' -and $_.DeviceID -like 'HDAUDIO\\*')) }); if ($g.Count) { $g | Sort-Object DeviceClass | Select-Object @{ n = 'Périphérique'; e = { $_.DeviceName } }, @{ n = 'Conseil'; e = { if ($_.DeviceClass -eq 'DISPLAY') { 'A INSTALLER : le pilote de la marque (NVIDIA, AMD ou Intel)' } elseif ($_.DeviceClass -eq 'NET') { 'Réseau : à laisser si la connexion marche bien' } else { 'Son : à laisser si le son marche bien' } } } | Format-List } else { 'Carte graphique, réseau et son : aucun pilote générique, ce sont ceux des fabricants.' }"),
+                new Commande("Ai-je les bons pilotes ?", "Mes pilotes", "Version et date, les plus anciens d'abord", P,
+                    "$p = @(Get-CimInstance Win32_PnPSignedDriver | Where-Object { $_.DeviceName -and $_.DriverProviderName -and $_.DriverProviderName -ne 'Microsoft' } | Group-Object DeviceName, DriverVersion | ForEach-Object { $_.Group[0] } | Sort-Object DriverDate, DeviceName); if ($p.Count) { $p | Format-Table @{ n = 'Date'; e = { if ($_.DriverDate) { ([datetime]$_.DriverDate).ToString('dd/MM/yyyy') } } }, @{ n = 'Version'; e = { $_.DriverVersion } }, @{ n = 'Fournisseur'; e = { $_.DriverProviderName } }, @{ n = 'Périphérique'; e = { $_.DeviceName } } -AutoSize; 'Date de 1968 : normal, Intel antidate exprès les pilotes de ses chipsets.' } else { 'Seulement des pilotes fournis avec Windows.' }"),
+
+                new Commande("Mettre à jour", "Chercher les mises à jour", "Ce que propose Windows, sans installer", P,
+                    "'Recherche sur Windows Update, cela peut prendre quelques minutes...'; try { $s = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher(); $t = @(foreach ($o in 0, 1) { foreach ($u in $s.Search('IsInstalled=0 and IsHidden=0 and Type=''Driver'' and BrowseOnly=' + $o).Updates) { $u } }); if ($t.Count) { $t | Select-Object @{ n = 'Mise à jour'; e = { $_.Title } }, @{ n = 'Date'; e = { if ($_.DriverVerDate) { ([datetime]$_.DriverVerDate).ToString('dd/MM/yyyy') } } }, @{ n = 'Matériel'; e = { $_.DriverModel } } | Format-List; 'Pour les installer : bouton Mises à jour facultatives.' } else { 'Windows Update ne propose aucun nouveau pilote pour ce PC. Pour la carte graphique, vérifier aussi le site de la marque.' } } catch { 'Recherche impossible : Internet coupé, ou Windows Update bloqué (fréquent à l école).'; $_.Exception.Message }"),
+                new Commande("Mettre à jour", "Mises à jour facultatives", "La page de Windows avec les pilotes", O, "ms-settings:windowsupdate-optionalupdates"),
+                new Commande("Mettre à jour", "Gestionnaire de périphériques", "Changer ou annuler un pilote à la main", O, "devmgmt.msc"),
+                new Commande("Mettre à jour", "Sauvegarder les pilotes", "À faire avant de réinstaller Windows", P,
+                    "$d = Join-Path $env:SAM_DOSSIER ('Pilotes-' + $env:COMPUTERNAME + '-' + (Get-Date -Format 'yyyyMMdd-HHmm')); New-Item -ItemType Directory -Path $d -ErrorAction Stop | Out-Null; 'Copie en cours, cela peut prendre plusieurs minutes...'; pnputil.exe /export-driver '*' $d | Out-Null; $r = $LASTEXITCODE; $n = @(Get-ChildItem -LiteralPath $d -Directory).Count; $m = [math]::Round((Get-ChildItem -LiteralPath $d -Recurse -File | Measure-Object Length -Sum).Sum / 1MB); $pc = Get-CimInstance Win32_ComputerSystem; Set-Content -LiteralPath (Join-Path $d 'LISEZ-MOI.txt') -Encoding UTF8 -Value ('Pilotes du PC ' + $env:COMPUTERNAME + ' (' + $pc.Manufacturer + ' ' + $pc.Model + ')'), 'Pour ce modèle de PC uniquement.', '', 'Pour les remettre après une réinstallation de Windows :', 'Gestionnaire de périphériques, clic droit sur le périphérique, Mettre à jour le pilote,', 'Parcourir mon poste de travail, choisir ce dossier et cocher Inclure les sous-dossiers.'; [string]$n + ' pilotes copiés (' + $m + ' Mo) dans : ' + $d; if ($r -ne 0) { 'ATTENTION : pnputil signale une erreur (code ' + $r + '), la copie est peut-être incomplète.' }").EnAdmin()
+                    .Confirmer("Les pilotes ajoutés à Windows vont être copiés dans un dossier à côté du programme. Il faut parfois plusieurs Go de place libre."),
+
+                new Commande("Sites officiels", "Site du fabricant de ce PC", "Reconnaît la marque et ouvre sa page", P,
+                    "$pc = Get-CimInstance Win32_ComputerSystem; $cm = Get-CimInstance Win32_BaseBoard; $l = @(@('Dell|Alienware', 'https://www.dell.com/support/home/fr-be?app=drivers'), @('Hewlett|^HP', 'https://support.hp.com/be-fr/drivers'), @('Lenovo', 'https://pcsupport.lenovo.com'), @('ASUS', 'https://www.asus.com/support/download-center/'), @('Acer|Packard Bell', 'https://www.acer.com/us-en/support/drivers-and-manuals'), @('Micro-Star|^MSI', 'https://www.msi.com/support/download'), @('Gigabyte', 'https://www.gigabyte.com/Support')); 'PC          : ' + $pc.Manufacturer + ' ' + $pc.Model; 'Carte mère  : ' + $cm.Manufacturer + ' ' + $cm.Product; 'N° de série : ' + (Get-CimInstance Win32_BIOS).SerialNumber; $u = $null; foreach ($f in $pc.Manufacturer, $cm.Manufacturer) { foreach ($x in $l) { if (-not $u -and $f -match $x[0]) { $u = $x[1] } } }; if ($u) { ''; 'Page ouverte : ' + $u; 'Y chercher le modèle ci-dessus.'; Start-Process $u } else { ''; 'Marque non reconnue : chercher le modèle ci-dessus sur le site officiel de la marque.' }"),
+                new Commande("Sites officiels", "NVIDIA", "Cartes graphiques GeForce, RTX, Quadro", O, "https://www.nvidia.com/en-us/drivers/"),
+                new Commande("Sites officiels", "AMD", "Cartes Radeon et chipsets Ryzen", O, "https://www.amd.com/en/support/download/drivers.html"),
+                new Commande("Sites officiels", "Intel", "Assistant : graphique, Wi-Fi, Bluetooth", O, "https://www.intel.com/content/www/us/en/support/detect.html")
             ),
 
             new Onglet("Sécurité", "Antivirus, pare-feu et comptes : vérifie que le PC est protégé et cherche les virus.",
@@ -208,13 +229,13 @@ namespace SamToolbox
             )
         };
 
+        // Si le groupe porte le nom d'un onglet, le bouton s'affiche dans cet onglet.
         // Outils à déposer dans le dossier "Outils". Le motif reconnaît le nom du fichier .exe.
         public static readonly OutilPortable[] Portables =
         {
             new OutilPortable("Matériel", "CrystalDiskInfo", "Santé SMART détaillée des disques", @"^DiskInfo(64|32|A64)?S?\.exe$", "https://crystalmark.info/en/software/crystaldiskinfo/"),
             new OutilPortable("Matériel", "CPU-Z", "Processeur, carte mère, mémoire", @"^cpuz.*\.exe$", "https://www.cpuid.com/softwares/cpu-z.html"),
             new OutilPortable("Matériel", "LibreHardwareMonitor", "Températures et ventilateurs", @"^LibreHardwareMonitor.*\.exe$", "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases"),
-            new OutilPortable("Matériel", "Snappy Driver (SDIO)", "Trouve et installe les pilotes", @"^SDIO.*\.exe$", "https://www.glenn.delahoy.com/snappy-driver-installer-origin/"),
             new OutilPortable("Nettoyage", "BleachBit", "Nettoie les fichiers inutiles", @"^bleachbit\.exe$", "https://www.bleachbit.org/download/windows"),
             new OutilPortable("Nettoyage", "Bulk Crap Uninstaller", "Désinstalle proprement, en série", @"^BCUninstaller\.exe$", "https://www.bcuninstaller.com/"),
             new OutilPortable("Nettoyage", "WinDirStat", "Montre ce qui remplit le disque", @"^WinDirStat.*\.exe$", "https://windirstat.net/"),
@@ -224,6 +245,7 @@ namespace SamToolbox
             new OutilPortable("Virus", "Process Explorer", "Gestionnaire des tâches avancé", @"^procexp(64a?)?\.exe$", "https://learn.microsoft.com/sysinternals/downloads/process-explorer"),
             new OutilPortable("Récupération", "PhotoRec", "Récupère les fichiers supprimés", @"^qphotorec_win\.exe$", "https://www.cgsecurity.org/wiki/TestDisk_Download"),
             new OutilPortable("Récupération", "TestDisk", "Répare les partitions perdues", @"^testdisk_win\.exe$", "https://www.cgsecurity.org/wiki/TestDisk_Download"),
+            new OutilPortable(Pilotes, "Snappy Driver (SDIO)", "Trouve les pilotes, même hors ligne", @"^SDIO.*\.exe$", "https://www.glenn.delahoy.com/snappy-driver-installer-origin/"),
             new OutilPortable(ADistance, "RustDesk", "Libre et gratuit, même à l'école", @"^rustdesk.*\.exe$", "https://github.com/rustdesk/rustdesk/releases/latest").OuInstalle(@"RustDesk\rustdesk.exe"),
             new OutilPortable(ADistance, "DWService", "Agent libre, contrôle par navigateur", @"^dwagent.*\.exe$", "https://www.dwservice.net/en/download.html"),
             new OutilPortable(ADistance, "AnyDesk", "Gratuit en usage privé seulement", @"^AnyDesk.*\.exe$", "https://anydesk.com/en/downloads/windows").OuInstalle(@"AnyDesk\AnyDesk.exe"),

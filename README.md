@@ -20,6 +20,7 @@ Au premier lancement, Windows peut afficher « Windows a protégé votre ordinat
 | Scripts | Commandes réseau et système prêtes à cliquer |
 | Disques | Santé, usure, espace libre, CHKDSK |
 | Réparation | SFC, DISM, réseau, imprimante, Windows Update |
+| Pilotes | Pilotes manquants, génériques ou anciens, recherche de mises à jour, sauvegarde |
 | Sécurité | Antivirus, pare-feu, comptes |
 | Windows | Raccourcis vers les outils de Windows et le BIOS |
 | À distance | Assistance rapide, Bureau à distance, RustDesk, DWService, AnyDesk, TeamViewer |

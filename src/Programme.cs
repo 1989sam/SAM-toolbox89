@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("INFANTINO")]
 [assembly: AssemblyProduct("SAM-toolbox89")]
 [assembly: AssemblyCopyright("INFANTINO 2026")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace SamToolbox
 {
@@ -53,6 +53,7 @@ namespace SamToolbox
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            Environment.SetEnvironmentVariable("SAM_DOSSIER", Dossier); // lu par la sauvegarde des pilotes
             string onglet = "Accueil";
             foreach (string a in args) if (a.StartsWith("--onglet=")) onglet = a.Substring(9);
             Application.Run(new Fenetre(onglet));
