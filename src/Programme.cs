@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("INFANTINO")]
 [assembly: AssemblyProduct("SAM-toolbox89")]
 [assembly: AssemblyCopyright("INFANTINO 2026")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 namespace SamToolbox
 {
