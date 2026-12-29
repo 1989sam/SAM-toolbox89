@@ -25,7 +25,9 @@ namespace SamToolbox
         readonly TextBox notes = new TextBox();
         readonly TuileInternet internet = new TuileInternet();
         readonly AutoResetEvent reseauChange = new AutoResetEvent(false);
-        Button bTemperature;
+        Button bTemperature, bMaj;
+        Nouveaute majDisponible;
+        bool majEnCours;
         volatile bool accueilVisible;
         Mesures dernieresMesures = new Mesures();
         readonly Jauge jCpu = new Jauge("Processeur", true), jGpu = new Jauge("Carte graphique", true), jRam = new Jauge("Mémoire", false), jDisque = new Jauge("Disque système", false);
@@ -83,7 +85,7 @@ namespace SamToolbox
 
             horloge.Interval = 100;
             horloge.Tick += delegate { Tic(); };
-            Shown += delegate { Ecrire("Le résultat des commandes s'affiche ici.\n", Style.TexteDoux); Afficher(pages.ContainsKey(ongletDepart) ? ongletDepart : "Accueil"); horloge.Start(); RafraichirInfos(); DemarrerSurveillance(); };
+            Shown += delegate { Ecrire("Le résultat des commandes s'affiche ici.\n", Style.TexteDoux); Afficher(pages.ContainsKey(ongletDepart) ? ongletDepart : "Accueil"); horloge.Start(); RafraichirInfos(); DemarrerSurveillance(); VerifierMaj(false); };
             FormClosing += Fermeture;
         }
 
@@ -93,9 +95,11 @@ namespace SamToolbox
         {
             var t = new TableLayoutPanel();
             t.Dock = DockStyle.Top; t.Height = Style.E(68); t.BackColor = Style.Surface;
-            t.ColumnCount = 3; t.RowCount = 1;
+            t.ColumnCount = 5; t.RowCount = 1;
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             t.Padding = new Padding(Style.E(16), Style.E(8), Style.E(16), Style.E(4));
@@ -109,7 +113,12 @@ namespace SamToolbox
             if (Programme.EstAdmin) droits = Style.Etiquette("Mode administrateur", Style.Gras, Style.Vert);
             else droits = Style.Bouton("Passer en administrateur", delegate { PasserEnAdmin(); });
             droits.Anchor = AnchorStyles.Right; droits.Margin = Padding.Empty;
-            t.Controls.Add(logo, 0, 0); t.Controls.Add(titre, 1, 0); t.Controls.Add(droits, 2, 0);
+            var version = Style.Etiquette("version " + MiseAJour.Actuelle.ToString(2), Style.Petit, Style.TexteDoux);
+            version.Anchor = AnchorStyles.Left; version.Margin = new Padding(Style.E(4), Style.E(8), 0, 0);
+            bMaj = Style.Bouton("Mise à jour", delegate { CliquerMaj(); });
+            bMaj.Anchor = AnchorStyles.Right; bMaj.Margin = new Padding(0, 0, Style.E(16), 0);
+            bulle.SetToolTip(bMaj, "Vérifie sur GitHub si une version plus récente existe");
+            t.Controls.Add(logo, 0, 0); t.Controls.Add(titre, 1, 0); t.Controls.Add(version, 2, 0); t.Controls.Add(bMaj, 3, 0); t.Controls.Add(droits, 4, 0);
             return t;
         }
 
@@ -631,6 +640,74 @@ namespace SamToolbox
             sortie.AppendText(texte);
             sortie.Select(sortie.TextLength, 0);
             sortie.ScrollToCaret();
+        }
+
+        // ---- Mise à jour -----------------------------------------------------------
+
+        // Au démarrage la vérification est muette ; après un clic, elle dit toujours ce qu'elle a trouvé.
+        void VerifierMaj(bool clic)
+        {
+            if (majEnCours) return;
+            majEnCours = true;
+            if (clic) bMaj.Text = "Vérification...";
+            Fond(delegate
+            {
+                if (!clic) { Thread.Sleep(3000); MiseAJour.Nettoyer(Application.ExecutablePath); }
+                Nouveaute n = null; string erreur = null;
+                try { n = MiseAJour.Chercher(); }
+                catch (System.Net.WebException) { erreur = "GitHub ne répond pas. Vérifier la connexion Internet, ou le filtrage de l'école."; }
+                catch (Exception ex) { erreur = ex.Message; }
+                Sur(delegate
+                {
+                    majEnCours = false;
+                    bMaj.Text = "Mise à jour";
+                    if (erreur != null) { if (clic) MessageBox.Show(this, erreur, "Mise à jour", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+                    if (n.Version > MiseAJour.Actuelle)
+                    {
+                        majDisponible = n;
+                        bMaj.Text = "Installer la version " + n.Version.ToString(2);
+                        bMaj.BackColor = Style.Rouge; bMaj.FlatAppearance.BorderColor = Style.Rouge;
+                        if (clic) InstallerMaj();
+                        return;
+                    }
+                    bMaj.Text = "À jour"; bMaj.ForeColor = Style.Vert;
+                    if (clic) MessageBox.Show(this, "Tu as la dernière version (" + MiseAJour.Actuelle.ToString(2) + ").", "Mise à jour", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                });
+            });
+        }
+
+        void CliquerMaj() { if (majDisponible != null) InstallerMaj(); else VerifierMaj(true); }
+
+        void InstallerMaj()
+        {
+            if (majEnCours) return;
+            if (executeur.EnCours) { MessageBox.Show(this, "Attendre la fin de la commande en cours.", "Mise à jour"); return; }
+            if (MessageBox.Show(this, "La version " + majDisponible.Version.ToString(2) + " est disponible (ici : " + MiseAJour.Actuelle.ToString(2) + ").\n\nNouveautés : " + majDisponible.Texte +
+                "\n\nL'installer maintenant ? Le programme va redémarrer. Les notes et les outils sont gardés.", "Mise à jour", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (!SauverNotes()) return;
+            majEnCours = true;
+            string programme = Application.ExecutablePath;
+            bMaj.Text = "Téléchargement...";
+            Fond(delegate
+            {
+                Exception erreur = null;
+                try { MiseAJour.Installer(majDisponible, programme, delegate(int p) { Sur(delegate { if (majEnCours) bMaj.Text = "Téléchargement " + p + " %"; }); }); }
+                catch (Exception ex) { erreur = ex; }
+                Sur(delegate
+                {
+                    majEnCours = false;
+                    if (erreur == null)
+                    {
+                        bMaj.Text = "Redémarrage...";
+                        if (executeur.EnCours) { bMaj.Text = "Relancer le programme"; bMaj.Enabled = false; return; } // la nouvelle version servira au prochain lancement
+                        try { Process.Start(programme); Close(); } catch (Exception ex) { Erreur(ex); }
+                        return;
+                    }
+                    bMaj.Text = "Installer la version " + majDisponible.Version.ToString(2);
+                    string t = erreur is UnauthorizedAccessException ? "Pas le droit d'écrire dans ce dossier. Passer en administrateur, ou placer le programme dans un autre dossier." : erreur.Message;
+                    if (MessageBox.Show(this, t + "\n\nOuvrir la page GitHub pour la télécharger à la main ?", "Mise à jour impossible", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes) Ouvrir(MiseAJour.Page);
+                });
+            });
         }
 
         // ---- Divers --------------------------------------------------------------

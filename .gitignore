@@ -9,3 +9,5 @@ SAM-notes.txt
 Outils/*
 !Outils/LISEZ-MOI.txt
 Pilotes-*/
+*.ancien-*
+*.nouveau

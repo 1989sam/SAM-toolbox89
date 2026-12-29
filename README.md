@@ -1,6 +1,6 @@
 # SAM-toolbox89
 
-![Logo](logo/logo.png)
+![Icône](logo/icone.png)
 
 Boîte à outils de maintenance Windows, gratuite et sans installation, faite pour les cours de maintenance.
 Fonctionne sous Windows 10 et 11, même sans Internet.
@@ -48,8 +48,14 @@ Le bouton de l'Accueil guide pas à pas. La température de la carte graphique, 
 - Ne jamais donner l'accès à un inconnu qui appelle ou à une fenêtre qui affiche un numéro : c'est une arnaque connue.
 - AnyDesk et TeamViewer sont gratuits pour un usage privé seulement. À l'école, préférer l'Assistance rapide, le Bureau à distance, RustDesk ou DWService.
 
+## Mise à jour
+
+Le programme vérifie au démarrage s'il existe une version plus récente sur GitHub. Le bouton en haut à droite l'installe et relance le programme.
+Seules les versions signées avec la clé INFANTINO sont acceptées. Sans Internet, tout le reste fonctionne.
+
 ## Modifier le programme
 
 - Ajouter un bouton : copier une ligne dans `src/Catalogue.cs`.
 - Fabriquer le .exe : double-cliquer sur `compiler.bat` (rien à installer).
-- Signer : faire glisser la clé `.pfx` sur `signer.bat`. La clé ne doit jamais être mise dans ce dépôt.
+- Publier une version : augmenter le numéro dans `src/Programme.cs`, compiler, puis faire glisser la clé `.pfx` sur `signer.bat`. Il signe le .exe et crée `maj.txt`. Envoyer les deux ensemble sur GitHub.
+- La clé `.pfx` ne doit jamais être mise dans ce dépôt.
