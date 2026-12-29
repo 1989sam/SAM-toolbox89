@@ -94,7 +94,7 @@ namespace SamToolbox
         Control ConstruireEntete()
         {
             var t = new TableLayoutPanel();
-            t.Dock = DockStyle.Top; t.Height = Style.E(68); t.BackColor = Style.Surface;
+            t.Dock = DockStyle.Top; t.Height = Style.E(82); t.BackColor = Style.Surface;
             t.ColumnCount = 5; t.RowCount = 1;
             t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -106,7 +106,7 @@ namespace SamToolbox
 
             var logo = new PictureBox();
             logo.Image = Programme.Logo(); logo.SizeMode = PictureBoxSizeMode.Zoom;
-            logo.Size = new Size(Style.E(56), Style.E(56)); logo.Margin = new Padding(0, 0, Style.E(12), 0);
+            logo.Size = new Size(Style.E(70), Style.E(70)); logo.Margin = new Padding(0, 0, Style.E(12), 0);
             var titre = Style.Etiquette("SAM-toolbox89", Style.Grand, Style.Texte);
             titre.Anchor = AnchorStyles.Left;
             Control droits;

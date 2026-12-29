@@ -1,6 +1,6 @@
 # SAM-toolbox89
 
-![Icône](logo/icone.png)
+![Icône](logo/logo.png)
 
 Boîte à outils de maintenance Windows, gratuite et sans installation, faite pour les cours de maintenance.
 Fonctionne sous Windows 10 et 11, même sans Internet.

@@ -99,13 +99,19 @@ namespace SamToolbox
             catch (Exception) { try { File.Delete(nouveau); } catch (Exception) { } throw; }
         }
 
+        [System.Runtime.InteropServices.DllImport("shell32.dll")]
+        static extern void SHChangeNotify(int evenement, uint options, IntPtr a, IntPtr b);
+
         // Efface les anciennes versions laissées par une mise à jour.
         public static void Nettoyer(string programme)
         {
             try
             {
-                foreach (string f in Directory.GetFiles(Path.GetDirectoryName(programme), Path.GetFileName(programme) + ".ancien-*"))
+                string[] anciens = Directory.GetFiles(Path.GetDirectoryName(programme), Path.GetFileName(programme) + ".ancien-*");
+                if (anciens.Length == 0) return;
+                foreach (string f in anciens)
                     try { File.Delete(f); } catch (Exception) { } // encore ouverte : effacée la prochaine fois
+                SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); // demande à Windows de relire les icônes
             }
             catch (Exception) { }
         }
