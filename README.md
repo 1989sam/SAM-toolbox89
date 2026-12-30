@@ -24,7 +24,7 @@ Au premier lancement, Windows peut afficher « Windows a protégé votre ordinat
 | Sécurité | Antivirus, pare-feu, comptes |
 | Windows | Raccourcis vers les outils de Windows et le BIOS |
 | À distance | Assistance rapide, Bureau à distance, RustDesk, DWService, AnyDesk, TeamViewer |
-| Tests matériel | Écran, clavier, haut-parleurs, webcam, RAM |
+| Tests matériel | Écran, clavier, haut-parleurs, webcam, RAM, note du PC (WinSAT) |
 | Outils portables | Lance les logiciels rangés dans le dossier `Outils` |
 | Notes | Carnet d'intervention |
 
